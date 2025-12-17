@@ -1,0 +1,22 @@
+1. start service dùng chung
+
+G:\project python\pnj_hub>cd infra
+
+G:\project python\pnj_hub\infra>docker-compose -f docker-compose.infra.yml up -d
+
+--
+
+2. check status
+pgadmin : http://localhost:5050/browser/ -> ok
+redis insight : http://localhost:8389/ -> ok
+
+postgres db :   
+    host : postgres
+    port : 5432
+    db : gsnake1102 <- catalog db
+    username : gsnake1102_user
+    pw : gsnake1102_pw
+-> connect ok 
+
+
+3. start service catalog (gsnake1102)
