@@ -1,0 +1,203 @@
+I. RULE NỀN TẢNG (NON-NEGOTIABLE)
+
+Bot Service KHÔNG BAO GIỜ tin Google
+
+Google chỉ dùng ở Catalog Auth.
+
+Bot chỉ verify token do Catalog phát hành.
+
+Nếu bot verify Google token → kiến trúc sai.
+
+Chỉ có MỘT Trust Anchor
+
+Catalog Auth Service là authority duy nhất phát hành user token.
+
+Không service nào khác được phát token user.
+
+Token user KHÔNG đi qua nhiều boundary
+
+User token:
+
+Client → Resource Service
+
+KHÔNG dùng cho service-to-service.
+
+II. RULE VỀ TOKEN
+
+Không lưu access token OAuth
+
+Không DB.
+
+Không Redis.
+
+Không log.
+
+Không debug dump.
+
+Refresh token chỉ lưu DB
+
+Hash trước khi lưu.
+
+Có revoked_at.
+
+Có rotation.
+
+Internal Access Token là JWT
+
+exp ngắn (15–30 phút).
+
+aud bắt buộc.
+
+iss bắt buộc.
+
+Không opaque.
+
+Internal Refresh Token không phải JWT
+
+Random, không decode được.
+
+Chỉ Auth Service hiểu.
+
+Không reuse token giữa service
+
+aud = bot-service thì chỉ bot được accept.
+
+Không có “one token dùng cho tất cả”.
+
+III. RULE VỀ AUTH MIDDLEWARE
+
+Auth xảy ra trước business
+
+Middleware reject sớm.
+
+Router không biết auth logic.
+
+UserContext là immutable
+
+Build một lần.
+
+Không sửa trong handler.
+
+Không inject thêm quyền động.
+
+Không trust data từ client
+
+role, permissions chỉ lấy từ token.
+
+Client gửi role = bỏ qua.
+
+IV. RULE VỀ RBAC / PERMISSION
+
+RBAC enforce ở resource, không ở UI
+
+UI chỉ để UX.
+
+Security ở backend.
+
+Tool / Action tự kiểm tra quyền
+
+Không tin router đã check.
+
+Defense in depth.
+
+Default deny
+
+Không match role → reject.
+
+Không implicit allow.
+
+V. RULE VỀ SERVICE-TO-SERVICE
+
+S2S KHÔNG dùng user token
+
+Dùng client credentials / service JWT / mTLS.
+
+User token trong S2S = privilege escalation.
+
+Service identity ≠ User identity
+
+Audit phải phân biệt rõ.
+
+VI. RULE VỀ REDIS & CACHE
+
+Redis KHÔNG là source of truth
+
+Chỉ cache.
+
+Restart không được mất dữ liệu quan trọng.
+
+Không lưu credential dài hạn trong Redis
+
+Không refresh token.
+
+Không secret.
+
+Redis dùng cho
+
+Rate limit
+
+Blacklist
+
+Session state tạm
+
+VII. RULE VỀ AUDIT & LOG
+
+Mọi quyết định auth phải audit
+
+Success
+
+Failure
+
+Permission denied
+
+Không log token
+
+Không access token
+
+Không refresh token
+
+Không header Authorization
+
+Audit trail bất biến
+
+Append only
+
+Không sửa
+
+Không xóa tùy tiện
+
+VIII. RULE VỀ LOGOUT / REVOKE
+
+Logout = revoke refresh token
+
+Không cố revoke JWT access.
+
+JWT chết theo exp.
+
+Rotate refresh token mỗi lần dùng
+
+Dùng lại token cũ → revoke toàn bộ session.
+
+IX. RULE KIẾN TRÚC (PHÁT HIỆN THIẾT KẾ SAI)
+
+Nếu bot cần gọi Google → sai boundary
+
+Nếu bot lưu token OAuth → sai bảo mật
+
+Nếu client gọi bot bằng Google token → sai auth model
+
+Nếu Redis mất là user đăng nhập hỏng → sai persistence
+
+Nếu service khác phát token user → sai authority
+
+Nếu user token dùng cho S2S → sai trust model
+
+X. CÂU CHỐT
+
+Auth là ranh giới quyền lực.
+
+Token là vũ khí.
+
+Sai một rule = mở cửa breach.
+
+Kiến trúc đúng là kiến trúc không cần nhớ, vì rule buộc bạn không thể làm sai.

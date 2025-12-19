@@ -27,13 +27,22 @@ export default function GoogleCallbackPage() {
       }
 
       try {
-        const response = await apiClient.get<{ user: any; token: string; refreshToken?: string }>(`/auth/google/callback?code=${encodeURIComponent(code)}`);
+        // RULE: Use backend endpoint to exchange code (backend has client_secret)
+        // RULE: Backend will verify id_token and issue internal JWT tokens
+        const response = await apiClient.get<{ 
+          user: any; 
+          token: string;  // access_token (backward compatibility)
+          refreshToken?: string;  // refresh_token
+        }>(`/auth/google/callback?code=${encodeURIComponent(code)}`);
+        
+        // RULE: Store tokens in localStorage
         if (response.token) {
           localStorage.setItem('token', response.token);
         }
-        if ((response as any).refreshToken) {
-          localStorage.setItem('refresh_token', (response as any).refreshToken);
+        if (response.refreshToken) {
+          localStorage.setItem('refresh_token', response.refreshToken);
         }
+
         // Reload to let AuthProvider fetch /auth/me with new token
         window.location.href = state || '/';
       } catch (err: any) {

@@ -13,6 +13,7 @@ import { checkDatabaseHealth } from './config/database';
 
 // Import routes
 import authRoutes from './routes/auth.routes';
+import secureAuthRoutes from './routes/secure-auth.routes';
 import userRoutes from './routes/user.routes';
 import personaRoutes from './routes/persona.routes';
 import articleRoutes from './routes/article.routes';
@@ -29,6 +30,11 @@ import reviewRoutes from './routes/review.routes';
 // Import middleware
 import { errorHandler } from './middleware/error.middleware';
 import { authenticate } from './middleware/auth.middleware';
+
+// Import services for JWKS endpoint
+import jwtKeyService from './services/jwt-key.service';
+import { errorResponse } from './utils/response';
+import { FastifyRequest, FastifyReply } from 'fastify';
 
 const fastify = Fastify({
     logger: {
@@ -106,7 +112,31 @@ async function start() {
         fastify.decorate('authenticate', authenticate);
 
         // Register routes
+        // RULE: Register secure auth routes with /api/auth prefix to match frontend
+        // Routes will be: /api/auth/google (POST), /api/auth/refresh, /api/auth/logout
+        fastify.log.info('🔐 Registering secure auth routes with prefix /api/auth...');
+        await fastify.register(secureAuthRoutes, { prefix: '/api/auth' });
+        fastify.log.info('✅ Secure auth routes registered: POST /api/auth/google, POST /api/auth/refresh, POST /api/auth/logout');
+        
+        // Register legacy auth routes (with /api/auth prefix)
+        fastify.log.info('🔐 Registering legacy auth routes with prefix /api/auth...');
         await fastify.register(authRoutes, { prefix: '/api/auth' });
+        fastify.log.info('✅ Legacy auth routes registered');
+        
+        // Debug: Print all registered routes
+        fastify.log.info('📋 All registered routes:');
+        fastify.printRoutes();
+        
+        // Register JWKS endpoint separately (without /api prefix)
+        // RULE: JWKS endpoint should be at standard location /.well-known/jwks.json
+        fastify.get('/.well-known/jwks.json', async (request: FastifyRequest, reply: FastifyReply) => {
+            try {
+                const keys = await jwtKeyService.getJWKSPublicKeys();
+                return reply.send({ keys });
+            } catch (error) {
+                return errorResponse(reply, 'Failed to retrieve JWKS', 500, error);
+            }
+        });
         await fastify.register(userRoutes, { prefix: '/api/users' });
         await fastify.register(personaRoutes, { prefix: '/api/personas' });
         await fastify.register(articleRoutes, { prefix: '/api/articles' });

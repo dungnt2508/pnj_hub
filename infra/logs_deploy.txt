@@ -11,12 +11,28 @@ pgadmin : http://localhost:5050/browser/ -> ok
 redis insight : http://localhost:8389/ -> ok
 
 postgres db :   
-    host : postgres
+    host : pnj_hub_postgres
     port : 5432
-    db : gsnake1102 <- catalog db
-    username : gsnake1102_user
-    pw : gsnake1102_pw
--> connect ok 
+    db : pnj_hub <- bot service db
+    username : pnj_user
+    pw : pnj_password
+-> connect ok
 
 
 3. start service catalog (gsnake1102)
+
+-- create user, db for catalog service
+
+        postgres db :
+            host : pnj_hub_postgres
+            port : 5432
+            db : gsnake1102 <- catalog service db
+            username : gsnake1102_user
+            pw : gsnake1102_password
+        -> connect ok
+
+-- run backend : G:\project python\pnj_hub\catalog>docker-compose -f docker-compose.yml up -d
+-- run frontend :
+G:\project python\pnj_hub\catalog\packages\shared-types>npm run install
+G:\project python\pnj_hub\catalog\packages\shared-types>npm run build
+G:\project python\pnj_hub\catalog\frontend>npm run dev

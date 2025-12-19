@@ -6,8 +6,7 @@ export type AuthProviderRecord = {
     user_id: string;
     provider: string;
     provider_user_id: string;
-    access_token?: string | null;
-    refresh_token?: string | null;
+    // RULE: Do NOT store access_token or refresh_token
     created_at: Date;
     updated_at: Date;
 };
@@ -33,22 +32,20 @@ export class AuthProviderRepository {
         user_id: string;
         provider: string;
         provider_user_id: string;
-        access_token?: string | null;
-        refresh_token?: string | null;
+        // RULE: Do NOT accept access_token or refresh_token
     }): Promise<AuthProviderRecord> {
         const now = new Date();
         const id = uuidv4();
 
+        // RULE: Only store provider_user_id mapping, NO tokens
         const result = await pool.query(
             `INSERT INTO auth_providers (
-                id, user_id, provider, provider_user_id, access_token, refresh_token, created_at, updated_at
+                id, user_id, provider, provider_user_id, created_at, updated_at
             ) VALUES (
-                $1, $2, $3, $4, $5, $6, $7, $8
+                $1, $2, $3, $4, $5, $6
             )
             ON CONFLICT (provider, provider_user_id) DO UPDATE SET
                 user_id = EXCLUDED.user_id,
-                access_token = EXCLUDED.access_token,
-                refresh_token = EXCLUDED.refresh_token,
                 updated_at = EXCLUDED.updated_at
             RETURNING *`,
             [
@@ -56,8 +53,6 @@ export class AuthProviderRepository {
                 data.user_id,
                 data.provider,
                 data.provider_user_id,
-                data.access_token || null,
-                data.refresh_token || null,
                 now,
                 now,
             ]

@@ -94,9 +94,11 @@ export default async function authRoutes(fastify: FastifyInstance) {
 
             const userDto = UserMapper.toResponseDto(result.user);
 
+            // RULE: Return access_token and refresh_token (secure auth format)
             successResponse(reply, {
                 user: userDto,
-                token: result.token,
+                token: result.token,  // access_token (backward compatibility)
+                refreshToken: result.refreshToken,  // refresh_token
             }, 'Google login successful');
         } catch (error: unknown) {
             const message = error instanceof Error ? error.message : 'Google authentication failed';

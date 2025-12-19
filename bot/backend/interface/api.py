@@ -103,9 +103,12 @@ async def route_request(
     """
     Main routing endpoint (requires authentication).
     
+    RULE: user_id chỉ lấy từ auth context (token), không từ request body
+    RULE: Service-to-service dùng API key, không dùng user token
+    
     Headers:
-    - Authorization: Bearer <jwt_token>  (from Catalog service or other JWT issuer)
-    - X-API-Key: <api_key>  (for service-to-service communication)
+    - Authorization: Bearer <jwt_token>  (JWT token do Catalog service phát hành)
+    - X-API-Key: <api_key>  (cho service-to-service communication, không dùng user token)
     
     Request body:
     {
@@ -113,7 +116,7 @@ async def route_request(
         "session_id": "string (optional)"
     }
     
-    Note: user_id is extracted from authentication token, not from request body.
+    Note: user_id/service_id được extract từ authentication context, KHÔNG từ request body.
     """
     try:
         body = await request.json()

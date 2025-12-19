@@ -16,10 +16,16 @@ class UserRole(str, Enum):
 
 @dataclass
 class JWTPayload:
-    """JWT Payload structure (shared với Catalog service)"""
+    """
+    JWT Payload structure (shared với Catalog service)
+    
+    RULE: JWT phải có aud và iss bắt buộc (validate ở AuthService)
+    """
     userId: str
     email: str
     role: UserRole
+    aud: Optional[str] = None  # Audience - bắt buộc theo rules
+    iss: Optional[str] = None  # Issuer - bắt buộc theo rules
     iat: Optional[int] = None  # Issued at
     exp: Optional[int] = None  # Expires at
     
@@ -39,14 +45,21 @@ class JWTPayload:
             userId=data["userId"],
             email=data["email"],
             role=UserRole(data["role"]),
+            aud=data.get("aud"),
+            iss=data.get("iss"),
             iat=data.get("iat"),
             exp=data.get("exp"),
         )
 
 
-@dataclass
+@dataclass(frozen=True)  # RULE: UserContext là immutable - không sửa sau khi tạo
 class UserContext:
-    """User context extracted from authentication"""
+    """
+    User context extracted from authentication
+    
+    RULE: UserContext là immutable - build một lần, không sửa trong handler
+    RULE: Không inject thêm quyền động, không trust data từ client
+    """
     user_id: str
     email: Optional[str] = None
     role: Optional[str] = None

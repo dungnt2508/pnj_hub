@@ -22,18 +22,24 @@ class ApiClient {
             throw new Error('Missing refresh token');
         }
 
+        // RULE: Use secure auth endpoint POST /auth/refresh
         const response = await axios.post(`${API_BASE_URL}/auth/refresh`, {
             refresh_token: refreshToken,
+            audience: 'catalog-frontend', // Target service audience
         }, {
             headers: { 'Content-Type': 'application/json' },
         });
 
+        // Response format: { success: true, data: { access_token, refresh_token, ... } }
         const data: any = response.data?.data || response.data;
-        const newAccess = data?.token;
-        const newRefresh = data?.refreshToken;
+        const newAccess = data?.access_token || data?.token; // Support both formats
+        const newRefresh = data?.refresh_token || data?.refreshToken; // Support both formats
+        
         if (!newAccess) {
             throw new Error('No access token returned');
         }
+        
+        // RULE: Store tokens in localStorage
         localStorage.setItem('token', newAccess);
         if (newRefresh) {
             localStorage.setItem('refresh_token', newRefresh);

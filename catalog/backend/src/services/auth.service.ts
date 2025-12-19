@@ -174,14 +174,15 @@ export class AuthService {
     }
 
     /**
-     * Google OAuth login flow
-     * Step 2: Exchange code for token and create/update user
+     * Google OAuth login flow (Legacy - for backward compatibility)
+     * Step 2: Exchange code for id_token and use secure auth service
+     * 
+     * RULE: This endpoint uses secure auth service internally
+     * RULE: Do NOT store Google tokens
      */
-    async googleCallback(code: string): Promise<{ user: User; token: string }> {
+    async googleCallback(code: string): Promise<{ user: User; token: string; refreshToken?: string }> {
         try {
-            console.info('[googleCallback] redirectUri:', authConfig.google.redirectUri);
-            console.info('[googleCallback] clientId:', authConfig.google.clientId);
-
+            // Exchange code for tokens from Google
             const tokenResponse = await axios.post(
                 authConfig.google.tokenEndpoint,
                 new URLSearchParams({
@@ -194,37 +195,38 @@ export class AuthService {
                 { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }
             );
 
-            const { access_token, refresh_token } = tokenResponse.data;
+            // RULE: Get id_token, NOT access_token
+            const { id_token } = tokenResponse.data;
 
-            const userInfoResponse = await axios.get(authConfig.google.userInfoEndpoint, {
-                headers: { Authorization: `Bearer ${access_token}` },
-            });
-
-            const { sub, email, email_verified, name, picture } = userInfoResponse.data;
-
-            if (!email || email_verified === false) {
+            if (!id_token) {
                 throw new AuthenticationError(ERROR_CODES.GOOGLE_OAUTH_FAILED, {
-                    message: 'Email chưa được xác minh',
+                    message: 'No id_token in Google response',
                 });
             }
 
-            // 1) Try provider binding first
-            const providerRecord = await authProviderRepository.findByProviderUser('google', sub);
-            let user: User | null = null;
-            if (providerRecord) {
-                user = await userRepository.findById(providerRecord.user_id);
-            }
+            // RULE: Use secure auth service to verify id_token and issue internal tokens
+            const googleAuthService = (await import('./google-auth.service')).default;
+            const internalJWTService = (await import('./internal-jwt.service')).default;
+            const refreshTokenService = (await import('./refresh-token.service')).default;
 
-            // 2) Fallback to email
+            // Verify id_token
+            const googlePayload = await googleAuthService.verifyIdToken(id_token);
+
+            // Map or create internal user
+            let user = await authProviderRepository
+                .findByProviderUser('google', googlePayload.sub)
+                .then(record => record ? userRepository.findById(record.user_id) : null)
+                .then(user => user ? Promise.resolve(user) : null);
+
+            // Fallback to email lookup
             if (!user) {
-                user = await userRepository.findByEmail(email);
+                user = await userRepository.findByEmail(googlePayload.email);
             }
 
-            // 3) Create user if not exists
+            // Create user if not exists
             if (!user) {
                 user = await userRepository.create({
-                    email,
-                    password: undefined,
+                    email: googlePayload.email,
                     role: UserRole.USER,
                 } as any);
 
@@ -236,19 +238,28 @@ export class AuthService {
                 });
             }
 
-            // 4) Upsert provider binding
+            // Ensure auth_provider record exists (NO tokens stored)
             await authProviderRepository.upsert({
                 user_id: user.id,
                 provider: 'google',
-                provider_user_id: sub,
-                access_token,
-                refresh_token,
+                provider_user_id: googlePayload.sub,
             });
 
-            // Generate JWT token
-            const token = this.generateToken(user);
+            // RULE: Issue internal access_token + refresh_token
+            const accessToken = await internalJWTService.generateAccessToken(
+                user.id,
+                user.role,
+                'catalog-frontend'  // Default audience for legacy endpoint
+            );
 
-            return { user, token };
+            const { token: refreshToken } = await refreshTokenService.createToken(user.id);
+
+            // Return format compatible with old endpoint
+            return { 
+                user, 
+                token: accessToken,  // access_token as 'token' for backward compatibility
+                refreshToken 
+            };
         } catch (error: any) {
             console.error('[googleCallback] error', error.response?.data || error.message);
             throw new AuthenticationError(ERROR_CODES.GOOGLE_OAUTH_FAILED, { 
