@@ -113,15 +113,15 @@ services:
       REDIS_URL: redis://pnj_hub_redis:6379/0
       # QDRANT_URL: http://qdrant:6333
       PYTHONPATH: /app
-    depends_on:
-      # LOCAL: Sử dụng services từ infra (postgres, redis)
+    # depends_on:
+      # LOCAL: Sử dụng services từ infra (postgres, redis) - không cần depends_on vì dùng external network
       # PRODUCTION: Uncomment và sử dụng services local
-      # postgres:
-      #   condition: service_healthy
-      # redis:
-      #   condition: service_healthy
-      # qdrant:
-      #   condition: service_started
+      # - postgres:
+      #     condition: service_healthy
+      # - redis:
+      #     condition: service_healthy
+      # - qdrant:
+      #     condition: service_started
     networks:
       - shared_net  # LOCAL: Dùng chung network từ infra
       # - bot_network  # PRODUCTION: Uncomment để dùng network riêng
@@ -211,7 +211,7 @@ networks:
   # bot_network:
   #   driver: bridge
 
-volumes:
+# volumes:
   # Chỉ cần khi chạy production với infra riêng
   # postgres_data:
   # redis_data:

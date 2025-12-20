@@ -41,10 +41,11 @@ waitForDb();
 
 # Run migrations
 echo "🔄 Running database migrations..."
-npm run migrate || {
+cd /app/backend && npm run migrate || {
   echo "⚠️  Migration failed or already applied, continuing..."
   # Don't exit on migration failure - might be already applied
 }
+cd /app
 
 # Start the application
 echo "🎯 Starting application..."

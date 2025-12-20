@@ -28,7 +28,7 @@ postgres db :
             port : 5432
             db : gsnake1102 <- catalog service db
             username : gsnake1102_user
-            pw : gsnake1102_password
+            pw : gsnake1102_pw
         -> connect ok
 
 -- run backend : G:\project python\pnj_hub\catalog>docker-compose -f docker-compose.yml up -d

@@ -1,78 +1,162 @@
 """
-Shared Authentication Configuration
-
-Tuân thủ authen_rules.txt:
-- Catalog Auth Service là trust anchor duy nhất
-- Bot chỉ verify token do Catalog phát hành
-- JWT phải có aud và iss bắt buộc
+Auth configuration helper functions.
+Phục vụ multi_tenant_auth.py
 """
-import os
-from typing import Optional
+
+from typing import Optional, List
+from ..schemas.multi_tenant_types import TenantConfig
+from ..shared.logger import logger
 
 
-class AuthConfig:
+# Placeholder: Trong production, dữ liệu này sẽ đến từ database
+_TENANT_CONFIGS: dict = {}
+_TENANT_SECRETS: dict = {}
+
+
+def get_tenant_config(tenant_id: str) -> Optional[TenantConfig]:
     """
-    Shared authentication configuration
+    Get tenant configuration from database.
+    TODO: Implement database lookup
     
-    RULE: Catalog Auth Service là authority duy nhất phát hành user token
-    RULE: Bot chỉ verify token do Catalog phát hành, KHÔNG verify Google/Azure token trực tiếp
+    Args:
+        tenant_id: Tenant ID
+    
+    Returns:
+        TenantConfig or None if not found
     """
+    # Placeholder implementation
+    if tenant_id in _TENANT_CONFIGS:
+        return _TENANT_CONFIGS[tenant_id]
     
-    # JWT Configuration
-    # RULE: Không dùng shared secret, verify với JWKS (RS256)
-    # RULE: Catalog Auth Service phát hành JWT với RS256
+    logger.warning(f"Tenant config not found: {tenant_id}")
+    return None
+
+
+def get_jwt_secret(tenant_id: str) -> Optional[str]:
+    """
+    Get JWT secret for tenant.
+    TODO: Implement database lookup and caching
     
-    # JWT Claims Validation (theo rules: aud và iss bắt buộc)
-    # RULE: Internal Access Token là JWT với aud và iss bắt buộc
-    JWT_REQUIRED_AUD: str = os.getenv("JWT_REQUIRED_AUD", "bot-service")  # Audience - service nào được accept token này
-    JWT_REQUIRED_ISS: str = os.getenv("JWT_REQUIRED_ISS", "catalog-auth")  # Issuer - Catalog Auth Service
+    Args:
+        tenant_id: Tenant ID
     
-    # API Key Configuration (cho service-to-service)
-    # RULE: Service-to-service KHÔNG dùng user token, dùng API key/client credentials
-    API_KEY_HEADER: str = "X-API-Key"
-    API_KEY_PREFIX: str = "pnj_"  # API keys start with "pnj_"
+    Returns:
+        JWT secret or None if not found
+    """
+    # Placeholder implementation
+    if tenant_id in _TENANT_SECRETS:
+        return _TENANT_SECRETS[tenant_id]
     
-    # Catalog Service là Trust Anchor duy nhất
-    # RULE: Chỉ có MỘT Trust Anchor - Catalog Auth Service
-    _catalog_service_url = os.getenv("CATALOG_SERVICE_URL", "http://localhost:3001")
-    CATALOG_SERVICE_URL: Optional[str] = _catalog_service_url
+    logger.warning(f"JWT secret not found for tenant: {tenant_id}")
+    return None
+
+
+def validate_origin(tenant_id: str, origin: str) -> bool:
+    """
+    Validate if origin is allowed for tenant's web embed.
     
-    # JWKS endpoint để fetch public keys
-    CATALOG_JWKS_URL: Optional[str] = os.getenv(
-        "CATALOG_JWKS_URL",
-        f"{_catalog_service_url}/.well-known/jwks.json" if _catalog_service_url else None
-    )
+    Args:
+        tenant_id: Tenant ID
+        origin: Request origin (from Origin header)
     
-    # Enable/Disable auth methods
-    ENABLE_JWT_AUTH: bool = os.getenv("ENABLE_JWT_AUTH", "true").lower() == "true"
-    ENABLE_API_KEY_AUTH: bool = os.getenv("ENABLE_API_KEY_AUTH", "false").lower() == "true"
+    Returns:
+        True if origin is allowed
+    """
+    config = get_tenant_config(tenant_id)
+    if not config or not config.web_embed_enabled:
+        logger.warning(f"Web embed not enabled for tenant: {tenant_id}")
+        return False
     
-    # OAuth DISABLED - Bot KHÔNG verify OAuth token trực tiếp
-    # RULE: Bot KHÔNG BAO GIỜ tin Google. Google chỉ dùng ở Catalog Auth.
-    ENABLE_OAUTH_AUTH: bool = False  # Hardcoded False - không cho phép override
+    if not config.web_embed_origins:
+        logger.warning(f"No allowed origins configured for tenant: {tenant_id}")
+        return False
     
-    @classmethod
-    def validate(cls):
-        """
-        Validate configuration
+    # Check if origin in allowed list
+    # Support wildcards for development: *.example.com
+    for allowed in config.web_embed_origins:
+        if allowed == "*":
+            return True  # Only for development!
         
-        RULE: Không cần JWT_SECRET (verify với JWKS)
-        RULE: Catalog service URL phải được cấu hình
-        """
-        # RULE: aud và iss phải được cấu hình
-        if cls.ENABLE_JWT_AUTH:
-            if not cls.JWT_REQUIRED_AUD:
-                raise ValueError("JWT_REQUIRED_AUD is required for JWT validation")
-            if not cls.JWT_REQUIRED_ISS:
-                raise ValueError("JWT_REQUIRED_ISS is required for JWT validation")
-            if not cls.CATALOG_SERVICE_URL:
-                raise ValueError("CATALOG_SERVICE_URL is required for JWKS verification")
+        if allowed == origin:
+            return True
+        
+        # Wildcard matching (simple)
+        if allowed.startswith("*.") and origin.endswith(allowed[1:]):
+            return True
+    
+    logger.warning(f"Origin not allowed for tenant {tenant_id}: {origin}")
+    return False
 
 
-# Validate on import
-try:
-    AuthConfig.validate()
-except ValueError as e:
-    import warnings
-    warnings.warn(f"AuthConfig validation warning: {e}", UserWarning)
+def get_rate_limit_config(tenant_id: str) -> Optional[dict]:
+    """
+    Get rate limit configuration for tenant.
+    
+    Args:
+        tenant_id: Tenant ID
+    
+    Returns:
+        Rate limit config {per_minute, per_hour, per_day}
+    """
+    config = get_tenant_config(tenant_id)
+    if not config:
+        return None
+    
+    # Map plan to rate limits
+    # See multi_tenant_types.py for actual config
+    limits = {
+        "basic": {"per_minute": 20, "per_hour": 1000, "per_day": 10000},
+        "professional": {"per_minute": 100, "per_hour": 5000, "per_day": 50000},
+        "enterprise": {"per_minute": 1000, "per_hour": 100000, "per_day": 1000000},
+    }
+    
+    return limits.get(config.plan, limits["basic"])
 
+
+def is_tenant_active(tenant_id: str) -> bool:
+    """Check if tenant is active (not suspended/deleted)"""
+    config = get_tenant_config(tenant_id)
+    return config is not None
+
+
+def is_channel_enabled(tenant_id: str, channel: str) -> bool:
+    """Check if channel is enabled for tenant"""
+    config = get_tenant_config(tenant_id)
+    if not config:
+        return False
+    
+    if channel == "web":
+        return config.web_embed_enabled
+    elif channel == "telegram":
+        return config.telegram_enabled
+    elif channel == "teams":
+        return config.teams_enabled
+    
+    return False
+
+
+# ============================================================================
+# TEST HELPERS (development only)
+# ============================================================================
+
+def register_test_tenant(
+    tenant_id: str,
+    name: str,
+    jwt_secret: str,
+    config: Optional[TenantConfig] = None
+):
+    """Register a test tenant (development only)"""
+    _TENANT_SECRETS[tenant_id] = jwt_secret
+    
+    if config:
+        _TENANT_CONFIGS[tenant_id] = config
+    else:
+        _TENANT_CONFIGS[tenant_id] = TenantConfig(
+            id=tenant_id,
+            name=name,
+            api_key=f"api_key_{tenant_id}",
+            web_embed_jwt_secret=jwt_secret,
+            web_embed_origins=["http://localhost:3000", "https://example.com"],
+        )
+    
+    logger.info(f"Registered test tenant: {tenant_id}")

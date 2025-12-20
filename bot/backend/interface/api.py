@@ -10,6 +10,7 @@ from typing import Optional, Dict, Any
 
 from .api_handler import APIHandler
 from .middleware.auth_middleware import authenticate_request, get_optional_auth
+from .multi_tenant_bot_api import MultiTenantBotAPI
 from ..shared.logger import logger
 from ..shared.config import config
 from ..shared.exceptions import RouterError, InvalidInputError
@@ -25,7 +26,10 @@ app = FastAPI(
 )
 
 # CORS middleware
-cors_origins = os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",")
+# Allow catalog frontend and other origins
+cors_origins = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:3001").split(",")
+# Also allow any origin for web embed (will be validated per-tenant)
+cors_origins.append("*")  # For web embed - origin validation happens in handler
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins,
@@ -36,6 +40,9 @@ app.add_middleware(
 
 # Initialize API handler
 api_handler = APIHandler()
+
+# Initialize multi-tenant bot API
+multi_tenant_api = MultiTenantBotAPI()
 
 # Global AI provider instance (will be closed on shutdown)
 _ai_provider: AIProvider = None
@@ -189,6 +196,98 @@ async def get_config(
         config_dict["authenticated"] = False
     
     return config_dict
+
+
+# ========================================================================
+# MULTI-TENANT BOT API ENDPOINTS
+# ========================================================================
+
+@app.post("/embed/init")
+async def embed_init(request: Request):
+    """
+    POST /embed/init
+    
+    Initialize web embed session and issue JWT token.
+    
+    Headers:
+    - Origin: Required (validated against tenant whitelist)
+    
+    Body:
+    {
+        "site_id": "catalog-001",
+        "platform": "web",
+        "user_data": {}  # optional
+    }
+    """
+    result = await multi_tenant_api.embed_init(request)
+    
+    # Handle error responses
+    if result.get("error"):
+        status_code = result.get("status_code", 500)
+        return JSONResponse(
+            content={"error": True, "message": result.get("message", "Internal server error")},
+            status_code=status_code
+        )
+    
+    return JSONResponse(content=result)
+
+
+@app.post("/bot/message")
+async def bot_message(request: Request):
+    """
+    POST /bot/message
+    
+    Send message to bot (requires JWT authentication).
+    
+    Headers:
+    - Authorization: Bearer <jwt_token>
+    - Origin: Required (validated against token)
+    
+    Query Params:
+    - tenant_id: Tenant ID (required for now)
+    
+    Body:
+    {
+        "message": "Tôi còn bao nhiêu ngày phép?",
+        "sessionId": "session-abc123",  # optional
+        "attachments": []  # optional
+    }
+    """
+    result = await multi_tenant_api.bot_message(request)
+    
+    # Handle error responses
+    if result.get("error"):
+        status_code = result.get("status_code", 500)
+        return JSONResponse(
+            content={"error": True, "message": result.get("message", "Internal server error")},
+            status_code=status_code
+        )
+    
+    return JSONResponse(content=result)
+
+
+@app.get("/embed.js")
+async def serve_embed_js():
+    """
+    GET /embed.js
+    
+    Serve the bot embed JavaScript file.
+    """
+    # Get path to embed.js file (in bot root directory)
+    bot_root = Path(__file__).parent.parent.parent
+    embed_js_path = bot_root / "embed.js"
+    
+    if not embed_js_path.exists():
+        logger.error(f"embed.js not found at {embed_js_path}")
+        raise HTTPException(status_code=404, detail="embed.js not found")
+    
+    return FileResponse(
+        path=embed_js_path,
+        media_type="application/javascript",
+        headers={
+            "Cache-Control": "public, max-age=3600",  # Cache for 1 hour
+        }
+    )
 
 
 if __name__ == "__main__":

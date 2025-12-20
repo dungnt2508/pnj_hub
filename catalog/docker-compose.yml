@@ -51,7 +51,7 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: catalog_backend
-    command: npm start
+    # Bỏ command để sử dụng ENTRYPOINT từ Dockerfile
     volumes:
       # Mount uploads directory để persist files
       - ./docker_data/catalog/uploads:/app/uploads

@@ -7,6 +7,7 @@ import { QueryProvider } from "@/shared/providers/query-provider";
 import { Toaster } from "react-hot-toast";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { SuppressExtensionErrors } from "@/components/SuppressExtensionErrors";
+import BotEmbed from "@/components/BotEmbed";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"] });
@@ -33,6 +34,7 @@ export default function RootLayout({
                         <ThemeProvider>
                             <AuthProvider>
                                 {children}
+                                <BotEmbed />
                             <Toaster
                                 position="top-right"
                                 toastOptions={{
