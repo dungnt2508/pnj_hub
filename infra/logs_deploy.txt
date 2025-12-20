@@ -36,3 +36,46 @@ postgres db :
 G:\project python\pnj_hub\catalog\packages\shared-types>npm run install
 G:\project python\pnj_hub\catalog\packages\shared-types>npm run build
 G:\project python\pnj_hub\catalog\frontend>npm run dev
+
+
+4. start service bot (multi-tenant bot service)
+
+-- bot service sử dụng database và redis từ infra (shared services)
+
+postgres db :
+    host : pnj_hub_postgres
+    port : 5432
+    db : pnj_hub <- bot service db (đã có sẵn từ infra)
+    username : pnj_user
+    pw : pnj_password
+-> connect ok
+
+redis :
+    host : pnj_hub_redis
+    port : 6379
+-> connect ok
+
+
+-- run database migrations (nếu cần)
+G:\project python\pnj_hub\bot>docker-compose exec backend alembic upgrade head
+# Hoặc chạy migrations từ host:
+# cd bot
+# alembic upgrade head
+
+-- run bot service
+G:\project python\pnj_hub\bot>docker-compose -f docker-compose.yml up -d
+
+-- check status
+bot service API : http://localhost:8386/health -> ok
+bot service docs : http://localhost:8386/docs -> ok
+embed.js script : http://localhost:8386/embed.js -> ok
+
+-- test endpoints
+POST http://localhost:8386/embed/init
+POST http://localhost:8386/bot/message
+GET http://localhost:8386/embed.js
+
+-- verify network connection
+# Bot service phải connect được vào network pnj_hub_shared_net từ infra
+docker network inspect pnj_hub_shared_net
+# Kiểm tra container pnj_hub_backend có trong network không

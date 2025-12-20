@@ -79,7 +79,7 @@ class RateLimitService:
             counts = {}
             for window, limit in windows.items():
                 key = RateLimitService._get_window_key(tenant_id, user_key, window)
-                count = await redis_client.incr(key)
+                count = await redis_client.client.incr(key)
                 
                 # Set expiration on first increment
                 if count == 1:
@@ -90,7 +90,7 @@ class RateLimitService:
                     else:  # day
                         ttl = 86400
                     
-                    await redis_client.expire(key, ttl)
+                    await redis_client.client.expire(key, ttl)
                 
                 counts[window] = count
                 
@@ -153,15 +153,21 @@ class RateLimitService:
             if user_key:
                 # Reset specific user
                 for window in ["minute", "hour", "day"]:
-                    pattern = f"rate_limit:{tenant_id}:{user_key}:{window}:*"
-                    await redis_client.delete_pattern(pattern)
+                    key = RateLimitService._get_window_key(tenant_id, user_key, window)
+                    await redis_client.client.delete(key)
                 logger.info(
                     f"Reset rate limit for tenant {tenant_id}, user {user_key}"
                 )
             else:
-                # Reset entire tenant
+                # Reset entire tenant - use SCAN to find all keys
                 pattern = f"rate_limit:{tenant_id}:*"
-                await redis_client.delete_pattern(pattern)
+                cursor = 0
+                while True:
+                    cursor, keys = await redis_client.client.scan(cursor, match=pattern, count=100)
+                    if keys:
+                        await redis_client.client.delete(*keys)
+                    if cursor == 0:
+                        break
                 logger.info(f"Reset rate limit for tenant {tenant_id}")
         
         except Exception as e:
@@ -178,7 +184,7 @@ class RateLimitService:
             stats = {}
             for window in ["minute", "hour", "day"]:
                 key = RateLimitService._get_window_key(tenant_id, user_key, window)
-                count = await redis_client.get(key)
+                count = await redis_client.client.get(key)
                 stats[f"current_{window}"] = int(count) if count else 0
                 stats[f"limit_{window}"] = config.get(f"per_{window}", 0)
             

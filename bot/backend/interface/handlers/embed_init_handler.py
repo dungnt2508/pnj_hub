@@ -8,10 +8,10 @@ import hashlib
 import os
 from datetime import datetime
 
-from ..interface.middleware.multi_tenant_auth import MultiTenantAuthMiddleware
-from ..shared.auth_config import get_tenant_config, validate_origin, register_test_tenant
-from ..shared.logger import logger
-from ..shared.exceptions import TenantNotFoundError, AuthorizationError
+from ..middleware.multi_tenant_auth import MultiTenantAuthMiddleware
+from ...shared.auth_config import get_tenant_config, validate_origin, register_test_tenant
+from ...shared.logger import logger
+from ...shared.exceptions import TenantNotFoundError, AuthorizationError
 
 
 class EmbedInitHandler:
@@ -184,7 +184,7 @@ class EmbedInitHandler:
     def _prepare_bot_config(config) -> Dict[str, Any]:
         """Prepare non-sensitive bot configuration"""
         return {
-            "name": "PNJ Hub Assistant",
+            "name": "Hub Assistant",
             "avatar": "https://api.bot.service/avatar/default.png",
             "theme": {
                 "primaryColor": "#007bff",

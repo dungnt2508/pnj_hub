@@ -56,3 +56,13 @@ class PermissionError(RouterError):
 class AuthenticationError(RouterError):
     """Authentication failed"""
     pass
+
+
+class AuthorizationError(RouterError):
+    """Authorization failed (permission denied)"""
+    pass
+
+
+class TenantNotFoundError(RouterError):
+    """Tenant not found"""
+    pass

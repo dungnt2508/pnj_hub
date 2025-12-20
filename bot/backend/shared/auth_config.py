@@ -1,12 +1,16 @@
 """
 Auth configuration helper functions.
-Phục vụ multi_tenant_auth.py
+Phục vụ multi-tenant auth system.
 """
 
 from typing import Optional, List
 from ..schemas.multi_tenant_types import TenantConfig
 from ..shared.logger import logger
 
+
+# ============================================================================
+# MULTI-TENANT AUTH HELPERS
+# ============================================================================
 
 # Placeholder: Trong production, dữ liệu này sẽ đến từ database
 _TENANT_CONFIGS: dict = {}
@@ -156,7 +160,12 @@ def register_test_tenant(
             name=name,
             api_key=f"api_key_{tenant_id}",
             web_embed_jwt_secret=jwt_secret,
-            web_embed_origins=["http://localhost:3000", "https://example.com"],
+            web_embed_origins=[
+                "http://localhost:3000",
+                "http://localhost:3001",  # Catalog frontend default port
+                "https://example.com",
+                "*"  # Allow all origins in development
+            ],
         )
     
     logger.info(f"Registered test tenant: {tenant_id}")

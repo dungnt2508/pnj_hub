@@ -10,7 +10,7 @@ import TrendingSection from '@/components/marketplace/TrendingSection';
 import TopSellersSection from '@/components/marketplace/TopSellersSection';
 import TestimonialsSection from '@/components/marketplace/TestimonialsSection';
 import ValueProposition from '@/components/marketplace/ValueProposition';
-import ChatbotAssistant from '@/components/marketplace/ChatbotAssistant';
+// import ChatbotAssistant from '@/components/marketplace/ChatbotAssistant'; // Ẩn chat box cũ
 import Footer from '@/components/marketplace/Footer';
 import productService, { Product } from '@/services/product.service';
 
@@ -147,8 +147,8 @@ export default function Home() {
                 </section>
             </main>
 
-            {/* Chatbot Assistant */}
-            <ChatbotAssistant />
+            {/* Chatbot Assistant - Ẩn chat box cũ, dùng bot embed thay thế */}
+            {/* <ChatbotAssistant /> */}
 
             <Footer />
         </div>

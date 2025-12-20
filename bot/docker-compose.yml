@@ -99,6 +99,7 @@ services:
       # Mount source code phục vụ dev hot-reload - Đảm bảo backend code ở ./backend
       - ./backend:/app/backend
       - ./config:/app/config
+      - ./embed.js:/app/embed.js  # Mount embed.js để hot-reload
     ports:
       - "8386:8386"
     env_file:

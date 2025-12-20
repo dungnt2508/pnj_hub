@@ -1,19 +1,18 @@
 """
 FastAPI Application Entry Point
 """
-from fastapi import FastAPI, Request, HTTPException, Depends
+from fastapi import FastAPI, Request, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, FileResponse
+from pathlib import Path
 import uvicorn
 import os
-from typing import Optional, Dict, Any
 
 from .api_handler import APIHandler
-from .middleware.auth_middleware import authenticate_request, get_optional_auth
 from .multi_tenant_bot_api import MultiTenantBotAPI
+from .handlers.embed_init_handler import setup_test_data
 from ..shared.logger import logger
 from ..shared.config import config
-from ..shared.exceptions import RouterError, InvalidInputError
 from ..infrastructure.redis_client import redis_client
 from ..infrastructure.ai_provider import AIProvider
 
@@ -57,6 +56,18 @@ async def startup_event():
         # Connect Redis
         await redis_client.connect()
         logger.info("Infrastructure initialized: Redis connected")
+        
+        # Setup test data for multi-tenant (development only)
+        env = os.getenv("ENVIRONMENT", "development").lower()
+        if env in ["dev", "development"]:
+            try:
+                setup_test_data()
+                logger.info("Test tenant data setup completed in startup")
+            except Exception as e:
+                logger.warning(f"Failed to setup test data in startup: {e}", exc_info=True)
+        
+        # Initialize multi-tenant bot API
+        logger.info("Multi-tenant bot API initialized")
         
         # Initialize AI provider (lazy initialization, no connection needed)
         # We'll create it on first use or here for clarity
@@ -102,100 +113,20 @@ async def health_check():
     }
 
 
-@app.post("/api/v1/router/route")
-async def route_request(
-    request: Request,
-    user_context: Dict[str, Any] = Depends(authenticate_request)
-):
-    """
-    Main routing endpoint (requires authentication).
-    
-    RULE: user_id chỉ lấy từ auth context (token), không từ request body
-    RULE: Service-to-service dùng API key, không dùng user token
-    
-    Headers:
-    - Authorization: Bearer <jwt_token>  (JWT token do Catalog service phát hành)
-    - X-API-Key: <api_key>  (cho service-to-service communication, không dùng user token)
-    
-    Request body:
-    {
-        "message": "string",
-        "session_id": "string (optional)"
-    }
-    
-    Note: user_id/service_id được extract từ authentication context, KHÔNG từ request body.
-    """
-    try:
-        body = await request.json()
-        
-        # Extract request data
-        raw_message = body.get("message", "")
-        session_id = body.get("session_id")
-        
-        # Extract user_id from authenticated context (not from body!)
-        user_id = user_context["user_id"]
-        
-        # Validate input
-        if not raw_message or not raw_message.strip():
-            raise HTTPException(
-                status_code=400,
-                detail="message is required and non-empty"
-            )
-        
-        # Handle request with verified user_id
-        response = await api_handler.handle_request(
-            raw_message=raw_message,
-            user_id=user_id,  # ✅ From auth, not from body
-            session_id=session_id,
-            metadata={
-                "platform": body.get("platform", "api"),
-                "ip": request.client.host if request.client else None,
-                "auth_method": user_context.get("auth_method", "unknown"),
-                "user_email": user_context.get("email"),
-                "user_role": user_context.get("role"),
-            }
-        )
-        
-        return JSONResponse(content=response)
-        
-    except InvalidInputError as e:
-        logger.warning(f"Invalid input: {e}")
-        raise HTTPException(status_code=400, detail=str(e))
-    
-    except RouterError as e:
-        logger.error(f"Router error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Internal routing error")
-    
-    except Exception as e:
-        logger.error(f"Unexpected error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Internal server error")
-
-
 @app.get("/api/v1/config")
-async def get_config(
-    user_context: Optional[Dict[str, Any]] = Depends(get_optional_auth)
-):
+async def get_config():
     """
     Get router configuration (non-sensitive)
     
-    Public endpoint - authentication is optional.
-    If authenticated, returns user-specific config.
+    Public endpoint - no authentication required.
     """
-    config_dict = {
+    return {
         "embedding_threshold": config.EMBEDDING_THRESHOLD,
         "llm_threshold": config.LLM_THRESHOLD,
         "max_message_length": config.MAX_MESSAGE_LENGTH,
         "enable_llm_fallback": config.ENABLE_LLM_FALLBACK,
+        "authenticated": False,  # Always false for public endpoint
     }
-    
-    # Add user-specific config if authenticated
-    if user_context:
-        config_dict["user_id"] = user_context.get("user_id")
-        config_dict["authenticated"] = True
-    else:
-        config_dict["authenticated"] = False
-    
-    return config_dict
 
 
 # ========================================================================
@@ -281,11 +212,15 @@ async def serve_embed_js():
         logger.error(f"embed.js not found at {embed_js_path}")
         raise HTTPException(status_code=404, detail="embed.js not found")
     
+    # In development, disable cache for easier testing
+    # In production, enable cache with max-age
+    cache_control = "no-cache, no-store, must-revalidate" if os.getenv("ENVIRONMENT", "dev") in ["dev", "development"] else "public, max-age=3600"
+    
     return FileResponse(
         path=embed_js_path,
         media_type="application/javascript",
         headers={
-            "Cache-Control": "public, max-age=3600",  # Cache for 1 hour
+            "Cache-Control": cache_control,
         }
     )
 

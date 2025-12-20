@@ -7,12 +7,12 @@ from typing import Dict, Any, Optional
 from datetime import datetime
 import os
 
-from ..interface.middleware.multi_tenant_auth import (
+from .middleware.multi_tenant_auth import (
     MultiTenantAuthMiddleware,
     require_jwt_auth,
 )
-from ..interface.handlers.embed_init_handler import EmbedInitHandler, setup_test_data
-from ..interface.api_handler import APIHandler
+from .handlers.embed_init_handler import EmbedInitHandler, setup_test_data
+from .api_handler import APIHandler
 from ..infrastructure.rate_limiter import RateLimitService
 from ..shared.logger import logger
 from ..shared.exceptions import (
@@ -45,8 +45,16 @@ class MultiTenantBotAPI:
         self.api_handler = APIHandler()
         
         # Setup test data if in development
-        if os.getenv("ENVIRONMENT", "development") == "development":
-            setup_test_data()
+        # Check both "dev" and "development" for compatibility
+        env = os.getenv("ENVIRONMENT", "development").lower()
+        if env in ["dev", "development"]:
+            try:
+                setup_test_data()
+                logger.info("Test tenant data setup completed")
+            except Exception as e:
+                logger.warning(f"Failed to setup test data: {e}", exc_info=True)
+        else:
+            logger.info(f"Skipping test data setup (ENVIRONMENT={env})")
     
     # ========================================================================
     # WEB EMBED FLOW
@@ -62,8 +70,23 @@ class MultiTenantBotAPI:
         Rate Limit: Per origin (IP-based, before JWT issued)
         """
         try:
-            # Parse request
-            body = await request.json() if request.method == "POST" else {}
+            # Parse request body
+            body = {}
+            if request.method == "POST":
+                content_type = request.headers.get("Content-Type", "")
+                if "application/json" in content_type:
+                    try:
+                        body = await request.json()
+                    except ValueError as json_error:
+                        # Invalid JSON
+                        logger.warning(f"Invalid JSON in request body: {json_error}")
+                        return {
+                            "error": True,
+                            "message": "Invalid JSON in request body",
+                            "status_code": 400
+                        }
+                # Empty body or no Content-Type is OK for embed/init (will use defaults)
+            
             origin = request.headers.get("Origin", "")
             ip = request.client.host if request.client else None
             
@@ -119,8 +142,23 @@ class MultiTenantBotAPI:
         }
         """
         try:
-            # Parse request
-            body = await request.json()
+            # Parse request body
+            try:
+                body = await request.json()
+            except Exception as json_error:
+                logger.warning(f"Failed to parse JSON body: {json_error}")
+                return {
+                    "error": True,
+                    "message": "Invalid JSON in request body",
+                    "status_code": 400
+                }
+            
+            if not body:
+                return {
+                    "error": True,
+                    "message": "Request body is required",
+                    "status_code": 400
+                }
             
             # Extract JWT from Authorization header
             auth_header = request.headers.get("Authorization", "")
@@ -188,7 +226,17 @@ class MultiTenantBotAPI:
                 }
             
             # Get session ID from request or generate from context
-            session_id = body.get("sessionId") or body.get("session_id")
+            session_id_raw = body.get("sessionId") or body.get("session_id")
+            
+            # Convert session_id to UUID format if provided (router requires UUID)
+            # Create deterministic UUID from session_id + tenant_id for consistency
+            if session_id_raw:
+                session_id = MultiTenantBotAPI._generate_uuid_from_string(
+                    f"{context.tenant_id}:{session_id_raw}"
+                )
+            else:
+                # Generate new session UUID if not provided
+                session_id = str(uuid.uuid4())
             
             # Map user_key to UUID for router (create deterministic UUID from user_key)
             # This ensures consistent user_id for router while maintaining multi-tenant isolation
@@ -206,11 +254,11 @@ class MultiTenantBotAPI:
                     metadata={
                         "platform": "web_embed",
                         "tenant_id": context.tenant_id,
-                        "channel": context.channel.value,
+                        "channel": context.channel,  # Already a string, no .value needed
                         "user_key": context.user_key,
                         "origin": context.origin,
                         "ip": context.ip,
-                        "auth_method": context.auth_method.value,
+                        "auth_method": context.auth_method,  # Already a string, no .value needed
                     }
                 )
                 
@@ -284,6 +332,25 @@ class MultiTenantBotAPI:
         hash_bytes = hashlib.sha256(seed.encode()).digest()[:16]
         
         # Convert to UUID v4 format (but deterministic)
+        return str(uuid.UUID(bytes=hash_bytes))
+    
+    @staticmethod
+    def _generate_uuid_from_string(seed: str) -> str:
+        """
+        Generate deterministic UUID from string seed.
+        
+        Args:
+            seed: String to generate UUID from
+            
+        Returns:
+            UUID string (deterministic for same seed)
+        """
+        import hashlib
+        
+        # Create deterministic hash from seed
+        hash_bytes = hashlib.sha256(seed.encode()).digest()[:16]
+        
+        # Convert to UUID format
         return str(uuid.UUID(bytes=hash_bytes))
     
     # ========================================================================

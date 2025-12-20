@@ -11,19 +11,19 @@ import hmac
 import json
 from datetime import datetime, timedelta
 
-from .auth_config import (
+from ...shared.auth_config import (
     get_jwt_secret,
     get_tenant_config,
     validate_origin,
 )
-from ..schemas.multi_tenant_types import (
+from ...schemas.multi_tenant_types import (
     RequestContext,
     JWTPayload,
     ChannelType,
     AuthMethod,
 )
-from ..shared.logger import logger
-from ..shared.exceptions import (
+from ...shared.logger import logger
+from ...shared.exceptions import (
     AuthenticationError,
     AuthorizationError,
     TenantNotFoundError,
