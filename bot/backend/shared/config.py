@@ -81,6 +81,14 @@ class RouterConfig:
         self.CIRCUIT_BREAKER_FAILURE_THRESHOLD = int(os.getenv("CIRCUIT_BREAKER_FAILURE_THRESHOLD", "5"))
         self.CIRCUIT_BREAKER_TIMEOUT = int(os.getenv("CIRCUIT_BREAKER_TIMEOUT", "60"))  # seconds
         
+        # ==================== VECTOR STORE (QDRANT) ====================
+        self.QDRANT_URL = os.getenv("QDRANT_URL", "http://localhost:6333")
+        self.QDRANT_API_KEY = os.getenv("QDRANT_API_KEY", None)
+        self.VECTOR_DIMENSION = int(os.getenv("VECTOR_DIMENSION", "1536"))  # OpenAI embedding dimension
+        
+        # ==================== CATALOG SERVICE ====================
+        self.CATALOG_API_URL = os.getenv("CATALOG_API_URL", "http://localhost:8385")
+        
         self._validate()
     
     def _validate(self):

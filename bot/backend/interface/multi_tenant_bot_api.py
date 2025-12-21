@@ -542,6 +542,188 @@ class MultiTenantBotAPI:
     # ADMIN API (Service-to-Service)
     # ========================================================================
     
+    async def admin_knowledge_sync(
+        self,
+        tenant_id: str,
+        batch_size: int = 10,
+        db_connection = None,
+    ) -> Dict[str, Any]:
+        """
+        POST /admin/tenants/{tenant_id}/knowledge/sync
+        
+        Trigger manual sync of knowledge base for tenant.
+        Requires API key authentication.
+        
+        Args:
+            tenant_id: Tenant UUID
+            batch_size: Batch size for processing products
+            db_connection: Database connection (injected)
+        
+        Returns:
+            Sync result with statistics
+        """
+        if not db_connection:
+            return {
+                "success": False,
+                "error": "DATABASE_NOT_AVAILABLE",
+                "message": "Database connection not available",
+                "status_code": 500,
+            }
+        
+        try:
+            from .admin_knowledge_api import AdminKnowledgeAPI
+            admin_api = AdminKnowledgeAPI(db_connection)
+            return await admin_api.sync_knowledge(tenant_id, batch_size)
+        except Exception as e:
+            logger.error(f"Error in admin_knowledge_sync: {e}", exc_info=True)
+            return {
+                "success": False,
+                "error": "SYNC_FAILED",
+                "message": str(e),
+                "status_code": 500,
+            }
+    
+    async def admin_knowledge_status(
+        self,
+        tenant_id: str,
+        db_connection = None,
+    ) -> Dict[str, Any]:
+        """
+        GET /admin/tenants/{tenant_id}/knowledge/status
+        
+        Get current sync status for tenant.
+        Requires API key authentication.
+        
+        Args:
+            tenant_id: Tenant UUID
+            db_connection: Database connection (injected)
+        
+        Returns:
+            Sync status information
+        """
+        if not db_connection:
+            return {
+                "success": False,
+                "error": "DATABASE_NOT_AVAILABLE",
+                "message": "Database connection not available",
+                "status_code": 500,
+            }
+        
+        try:
+            from .admin_knowledge_api import AdminKnowledgeAPI
+            admin_api = AdminKnowledgeAPI(db_connection)
+            return await admin_api.get_sync_status(tenant_id)
+        except Exception as e:
+            logger.error(f"Error in admin_knowledge_status: {e}", exc_info=True)
+            return {
+                "success": False,
+                "error": "QUERY_FAILED",
+                "message": str(e),
+                "status_code": 500,
+            }
+    
+    async def admin_knowledge_delete(
+        self,
+        tenant_id: str,
+        db_connection = None,
+    ) -> Dict[str, Any]:
+        """
+        DELETE /admin/tenants/{tenant_id}/knowledge
+        
+        Delete all knowledge base data for tenant.
+        Requires API key authentication.
+        
+        Args:
+            tenant_id: Tenant UUID
+            db_connection: Database connection (injected)
+        
+        Returns:
+            Deletion result
+        """
+        if not db_connection:
+            return {
+                "success": False,
+                "error": "DATABASE_NOT_AVAILABLE",
+                "message": "Database connection not available",
+                "status_code": 500,
+            }
+        
+        try:
+            from .admin_knowledge_api import AdminKnowledgeAPI
+            admin_api = AdminKnowledgeAPI(db_connection)
+            return await admin_api.delete_knowledge(tenant_id)
+        except Exception as e:
+            logger.error(f"Error in admin_knowledge_delete: {e}", exc_info=True)
+            return {
+                "success": False,
+                "error": "DELETE_FAILED",
+                "message": str(e),
+                "status_code": 500,
+            }
+    
+    async def catalog_webhook(
+        self,
+        tenant_id: str,
+        event_data: Dict[str, Any],
+        db_connection = None,
+    ) -> Dict[str, Any]:
+        """
+        POST /webhooks/catalog/product-updated
+        
+        Receive webhook from catalog service for product updates.
+        Requires webhook secret verification (optional).
+        
+        Args:
+            tenant_id: Tenant UUID
+            event_data: Webhook payload with event and product_id
+            db_connection: Database connection (injected)
+        
+        Returns:
+            Processing result
+        """
+        if not db_connection:
+            return {
+                "success": False,
+                "error": "DATABASE_NOT_AVAILABLE",
+                "message": "Database connection not available",
+                "status_code": 500,
+            }
+        
+        try:
+            from .webhooks.catalog_webhook import CatalogWebhookHandler
+            webhook_handler = CatalogWebhookHandler(db_connection)
+            
+            event = event_data.get("event")  # 'created', 'updated', 'deleted'
+            product_id = event_data.get("product_id")
+            
+            if not event or not product_id:
+                return {
+                    "success": False,
+                    "error": "INVALID_PAYLOAD",
+                    "message": "Missing event or product_id in payload",
+                    "status_code": 400,
+                }
+            
+            result = await webhook_handler.handle_product_event(
+                tenant_id=tenant_id,
+                event=event,
+                product_id=product_id,
+            )
+            
+            return {
+                "success": result.get("success", False),
+                "data": result,
+            }
+            
+        except Exception as e:
+            logger.error(f"Error in catalog_webhook: {e}", exc_info=True)
+            return {
+                "success": False,
+                "error": "WEBHOOK_FAILED",
+                "message": str(e),
+                "status_code": 500,
+            }
+    
     async def admin_create_tenant(self, request) -> Dict[str, Any]:
         """
         POST /admin/tenants

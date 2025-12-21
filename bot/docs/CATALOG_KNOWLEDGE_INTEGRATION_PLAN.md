@@ -289,6 +289,12 @@ CREATE TABLE knowledge_products (
 
 **Timeline:** 3-4 days
 
+# Sync knowledge base cho một tenant
+python -m backend.scripts.sync_catalog_knowledge --tenant-id <tenant_id>
+
+# List tất cả tenants
+python -m backend.scripts.sync_catalog_knowledge --list-tenants
+
 ---
 
 ### Phase 3: Catalog Knowledge Engine
@@ -728,3 +734,20 @@ Authorization: Bearer {admin_api_key}
 2. Setup development environment
 3. Start Phase 1 implementation
 
+
+Các phase chính đã hoàn thành:
+Phase 1: Vector Store Setup & Infrastructure
+Phase 2: Catalog Knowledge Sync Service
+Phase 3: Catalog Knowledge Engine
+Phase 4: Router Integration
+Phase 5: API Endpoints & Webhooks
+Phase 6: Testing & Optimization
+
+Run all tests:
+  pytest bot/tests/
+Run unit tests only:
+  pytest bot/tests/unit/
+Run integration tests only:
+  pytest bot/tests/integration/
+Run specific test file:
+  pytest bot/tests/unit/test_catalog_retriever.py

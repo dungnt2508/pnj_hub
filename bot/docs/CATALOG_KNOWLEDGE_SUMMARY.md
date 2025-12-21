@@ -111,3 +111,4 @@ User Query → Generate Embedding → Vector Search → RAG → Answer
 
 Xem file đầy đủ: [`CATALOG_KNOWLEDGE_INTEGRATION_PLAN.md`](./CATALOG_KNOWLEDGE_INTEGRATION_PLAN.md)
 
+

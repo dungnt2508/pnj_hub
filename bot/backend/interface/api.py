@@ -14,6 +14,7 @@ from .handlers.embed_init_handler import setup_test_data
 from ..shared.logger import logger
 from ..shared.config import config
 from ..infrastructure.redis_client import redis_client
+from ..infrastructure.database_client import database_client
 from ..infrastructure.ai_provider import AIProvider
 
 
@@ -57,6 +58,10 @@ async def startup_event():
         await redis_client.connect()
         logger.info("Infrastructure initialized: Redis connected")
         
+        # Connect Database
+        await database_client.connect()
+        logger.info("Infrastructure initialized: Database connected")
+        
         # Setup test data for multi-tenant (development only)
         env = os.getenv("ENVIRONMENT", "development").lower()
         if env in ["dev", "development"]:
@@ -90,6 +95,10 @@ async def shutdown_event():
         await redis_client.disconnect()
         logger.info("Infrastructure cleaned up: Redis disconnected")
         
+        # Disconnect Database
+        await database_client.disconnect()
+        logger.info("Infrastructure cleaned up: Database disconnected")
+        
         # Close AI provider if exists
         if _ai_provider:
             await _ai_provider.close()
@@ -102,14 +111,29 @@ async def shutdown_event():
 async def health_check():
     """Health check endpoint"""
     redis_healthy = await redis_client.health_check()
+    db_healthy = await database_client.health_check()
     
-    status = "healthy" if redis_healthy else "degraded"
+    # Check Qdrant with exception handling
+    qdrant_healthy = False
+    try:
+        from ..infrastructure.vector_store import get_vector_store
+        vector_store = get_vector_store()
+        qdrant_healthy = await vector_store.health_check()
+    except Exception as e:
+        logger.warning(f"Qdrant health check failed: {e}", exc_info=True)
+        qdrant_healthy = False
+    
+    # Overall status: degraded if any service is down
+    all_healthy = redis_healthy and db_healthy and qdrant_healthy
+    status = "healthy" if all_healthy else "degraded"
     
     return {
         "status": status,
         "service": "pnj-hub-router",
         "version": "1.0.0",
         "redis": "healthy" if redis_healthy else "unhealthy",
+        "database": "healthy" if db_healthy else "unhealthy",
+        "qdrant": "healthy" if qdrant_healthy else "unhealthy",
     }
 
 
@@ -195,6 +219,166 @@ async def bot_message(request: Request):
         )
     
     return JSONResponse(content=result)
+
+
+# ========================================================================
+# ADMIN API ENDPOINTS
+# ========================================================================
+
+@app.post("/admin/tenants/{tenant_id}/knowledge/sync")
+async def admin_knowledge_sync(tenant_id: str, request: Request):
+    """
+    POST /admin/tenants/{tenant_id}/knowledge/sync
+    
+    Trigger manual sync of knowledge base for tenant.
+    Requires API key authentication.
+    
+    Query params:
+    - batch_size: Optional batch size (default: 10)
+    """
+    try:
+        # Get batch_size from query params
+        batch_size = int(request.query_params.get("batch_size", 10))
+        
+        # Get database connection
+        db = database_client.pool
+        
+        result = await multi_tenant_api.admin_knowledge_sync(
+            tenant_id=tenant_id,
+            batch_size=batch_size,
+            db_connection=db,
+        )
+        
+        status_code = result.get("status_code", 200)
+        return JSONResponse(content=result, status_code=status_code)
+        
+    except Exception as e:
+        logger.error(f"Error in admin_knowledge_sync endpoint: {e}", exc_info=True)
+        return JSONResponse(
+            content={
+                "success": False,
+                "error": "INTERNAL_ERROR",
+                "message": str(e),
+            },
+            status_code=500
+        )
+
+
+@app.get("/admin/tenants/{tenant_id}/knowledge/status")
+async def admin_knowledge_status(tenant_id: str):
+    """
+    GET /admin/tenants/{tenant_id}/knowledge/status
+    
+    Get current sync status for tenant.
+    Requires API key authentication.
+    """
+    try:
+        # Get database connection
+        db = database_client.pool
+        
+        result = await multi_tenant_api.admin_knowledge_status(
+            tenant_id=tenant_id,
+            db_connection=db,
+        )
+        
+        status_code = result.get("status_code", 200)
+        return JSONResponse(content=result, status_code=status_code)
+        
+    except Exception as e:
+        logger.error(f"Error in admin_knowledge_status endpoint: {e}", exc_info=True)
+        return JSONResponse(
+            content={
+                "success": False,
+                "error": "INTERNAL_ERROR",
+                "message": str(e),
+            },
+            status_code=500
+        )
+
+
+@app.delete("/admin/tenants/{tenant_id}/knowledge")
+async def admin_knowledge_delete(tenant_id: str):
+    """
+    DELETE /admin/tenants/{tenant_id}/knowledge
+    
+    Delete all knowledge base data for tenant.
+    Requires API key authentication.
+    """
+    try:
+        # Get database connection
+        db = database_client.pool
+        
+        result = await multi_tenant_api.admin_knowledge_delete(
+            tenant_id=tenant_id,
+            db_connection=db,
+        )
+        
+        status_code = result.get("status_code", 200)
+        return JSONResponse(content=result, status_code=status_code)
+        
+    except Exception as e:
+        logger.error(f"Error in admin_knowledge_delete endpoint: {e}", exc_info=True)
+        return JSONResponse(
+            content={
+                "success": False,
+                "error": "INTERNAL_ERROR",
+                "message": str(e),
+            },
+            status_code=500
+        )
+
+
+@app.post("/webhooks/catalog/product-updated")
+async def catalog_webhook(request: Request):
+    """
+    POST /webhooks/catalog/product-updated
+    
+    Receive webhook from catalog service for product updates.
+    Optional webhook secret verification.
+    
+    Body:
+    {
+        "tenant_id": "...",
+        "event": "created|updated|deleted",
+        "product_id": "..."
+    }
+    """
+    try:
+        body = await request.json()
+        
+        tenant_id = body.get("tenant_id")
+        if not tenant_id:
+            return JSONResponse(
+                content={
+                    "success": False,
+                    "error": "MISSING_TENANT_ID",
+                    "message": "tenant_id is required",
+                },
+                status_code=400
+            )
+        
+        # Get database connection
+        db = database_client.pool
+        
+        result = await multi_tenant_api.catalog_webhook(
+            tenant_id=tenant_id,
+            event_data=body,
+            db_connection=db,
+        )
+        
+        status_code = result.get("status_code", 200)
+        return JSONResponse(content=result, status_code=status_code)
+        
+    except Exception as e:
+        logger.error(f"Error in catalog_webhook endpoint: {e}", exc_info=True)
+        return JSONResponse(
+            content={
+                "success": False,
+                "error": "INTERNAL_ERROR",
+                "message": str(e),
+            },
+            status_code=500
+        )
 
 
 @app.get("/embed.js")

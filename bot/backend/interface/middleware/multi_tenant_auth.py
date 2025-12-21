@@ -359,9 +359,19 @@ def require_api_key(func):
             if not api_key:
                 raise AuthenticationError("Missing API key")
             
-            # Verify API key (would be stored in DB)
-            # TODO: Implement API key verification
-            tenant_id = verify_api_key(api_key)
+            # Get database connection and verify API key
+            from ...infrastructure.database_client import database_client
+            try:
+                db_pool = database_client.pool
+            except Exception as e:
+                logger.error(f"Database not available for API key verification: {e}")
+                raise AuthenticationError("Authentication service unavailable")
+            
+            # Verify API key asynchronously
+            tenant_id = await verify_api_key(api_key, db_pool)
+            
+            if not tenant_id:
+                raise AuthenticationError("Invalid API key")
             
             # Inject context
             context = RequestContext(
@@ -382,11 +392,36 @@ def require_api_key(func):
     return wrapper
 
 
-def verify_api_key(api_key: str) -> str:
+async def verify_api_key(api_key: str, db_pool) -> Optional[str]:
     """
     Verify API key and return tenant_id.
-    TODO: Implement with database lookup
+    
+    Args:
+        api_key: API key to verify
+        db_pool: Database connection pool (asyncpg.Pool)
+    
+    Returns:
+        Tenant ID if valid, None otherwise
     """
-    # Placeholder - implement with actual DB lookup
-    return "tenant-id"
+    if not db_pool:
+        logger.warning("Database pool not available for API key verification")
+        return None
+    
+    try:
+        from ...domain.tenant.tenant_service import TenantService
+        
+        # Get connection from pool and verify API key
+        async with db_pool.acquire() as conn:
+            tenant_service = TenantService(conn)
+            tenant_id = await tenant_service.verify_api_key(api_key)
+            
+            if tenant_id:
+                logger.debug(f"API key verified for tenant: {tenant_id}")
+            else:
+                logger.warning("API key verification failed: invalid key")
+            
+            return tenant_id
+    except Exception as e:
+        logger.error(f"Error verifying API key: {e}", exc_info=True)
+        return None
 

@@ -36,3 +36,28 @@ intents:
     source_allowed: [EMBEDDING, LLM]
     description: "Query leave policy information"
 
+  # Catalog Domain - KNOWLEDGE Intents
+  - intent: catalog.search
+    domain: catalog
+    intent_type: KNOWLEDGE
+    required_slots: []
+    optional_slots: [question, query, product_type, feature, tag]
+    source_allowed: [PATTERN, EMBEDDING, LLM]
+    description: "Search for products/workflows in catalog"
+    
+  - intent: catalog.recommend
+    domain: catalog
+    intent_type: KNOWLEDGE
+    required_slots: []
+    optional_slots: [question, query, product_type, feature, tag]
+    source_allowed: [EMBEDDING, LLM]
+    description: "Get product recommendations based on needs"
+    
+  - intent: catalog.info
+    domain: catalog
+    intent_type: KNOWLEDGE
+    required_slots: []
+    optional_slots: [question, query, product_id]
+    source_allowed: [PATTERN, EMBEDDING, LLM]
+    description: "Get information about specific product"
+
